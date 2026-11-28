@@ -58,8 +58,10 @@ describe("regras puras de produtos e validades", () => {
     expect(isPlausibleExpiry("0202-11-05")).toBe(false);
     expect(isPlausibleExpiry("2027-02-28")).toBe(true);
     expect(situationLabel("2026-11-05", "2026-11-05", 30)).toBe("Vence hoje");
-    expect(situationLabel("2026-11-04", "2026-11-05", 30)).toBe("Vencido");
-    expect(situationLabel("2026-11-20", "2026-11-05", 7)).toBe("Em dia");
+    expect(situationLabel("2026-11-04", "2026-11-05", 30)).toBe("Vencido há 1 dia");
+    expect(situationLabel("2026-11-01", "2026-11-05", 30)).toBe("Vencido há 4 dias");
+    expect(situationLabel("2026-11-06", "2026-11-05", 7)).toBe("Falta 1 dia");
+    expect(situationLabel("2026-11-20", "2026-11-05", 7)).toBe("Faltam 15 dias");
   });
   it("lote normalizado e loja removida", () => {
     expect(normalizeLot("  l12 ")).toBe("L12");
@@ -74,7 +76,7 @@ describe("regras puras de produtos e validades", () => {
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).toContain(`"'+cmd"`);
     expect(csv).toContain(`"'@Nestlé"`);
-    expect(csv).toContain(`"01/11/2026";"Vencido";"2,50"`);
+    expect(csv).toContain(`"01/11/2026";"Vencido há 4 dias";"2,50"`);
   });
   it("agrupa por marca/cliente com 'Sem marca/cliente' por último", () => {
     expect(groupByIndustry([{ clientName: null }, { clientName: "Ypê" }, { clientName: "Aurora" }]).map((g) => g.name)).toEqual(["Aurora", "Ypê", "Sem marca/cliente"]);

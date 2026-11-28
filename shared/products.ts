@@ -1,6 +1,6 @@
 /** Regras puras do módulo "Produtos e validades" (usadas no servidor, no app e nos testes). */
 import { neutralizeCsvFormula } from "./csv";
-import { daysUntil, expiryStatus } from "./expiry";
+import { daysUntil } from "./expiry";
 
 export const PRODUCTS_ALERT_DAYS_KEY = "products_alert_days";
 export const DEFAULT_ALERT_DAYS = 30;
@@ -49,14 +49,16 @@ export function formatDateBR(iso: string | Date | null | undefined): string {
   return y && m && d ? `${d}/${m}/${y}` : s;
 }
 
-export function situationLabel(iso: string, today: string, alertDays: number): string {
-  const st = expiryStatus(iso, today, alertDays);
-  if (st === "expired") return "Vencido";
-  if (st === "near") {
-    const n = daysUntil(iso, today);
-    return n === 0 ? "Vence hoje" : `Vence em ${n} dia(s)`;
+/** Contagem de dias até vencer (calendário). `alertDays` permanece na assinatura por compatibilidade e não altera o texto. */
+export function situationLabel(iso: string, today: string, _alertDays?: number): string {
+  const n = daysUntil(iso, today);
+  if (n < 0) {
+    const ago = -n;
+    return ago === 1 ? "Vencido há 1 dia" : `Vencido há ${ago} dias`;
   }
-  return "Em dia";
+  if (n === 0) return "Vence hoje";
+  if (n === 1) return "Falta 1 dia";
+  return `Faltam ${n} dias`;
 }
 
 export type ProductCsvRow = {

@@ -15,7 +15,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { useOfflineQuery } from "@/lib/useOfflineQuery";
 import { compressImageFile } from "@/lib/imageCompress";
 import { toast } from "sonner";
-import { todayInZone, expiryStatus, daysUntil } from "@shared/expiry";
+import { todayInZone, expiryStatus } from "@shared/expiry";
 import { isValidGtin, looksNumeric } from "@shared/barcode";
 import { ALERT_DAY_OPTIONS, formatDateBR, groupByIndustry, isPastDate, isPlausibleExpiry, productsCsv, situationLabel, storeLabel } from "@shared/products";
 import { confirmAction } from "@/components/ConfirmDialog";
@@ -33,6 +33,18 @@ const blank = { productCode: "", description: "", quantity: "1", expirationDate:
 const field = "h-11 border-white/15 bg-slate-950/60 text-base text-white sm:h-10 sm:text-sm";
 const selectCls = "h-11 w-full rounded-md border border-white/15 bg-slate-950/60 px-3 text-base text-white sm:h-10 sm:text-sm";
 const money = (v: string | number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+/** Formata o preço para exibição no campo (pt-BR). Vazio quando zero para o usuário começar a digitar sem os zeros. */
+const displayPrice = (value: string) => {
+  const num = Number(value);
+  if (!value || isNaN(num) || num === 0) return "";
+  return num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+/** Converte o que o usuário digitou (só dígitos) em valor com 2 casas, estilo caixa registradora. */
+const parsePriceDigits = (raw: string) => {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "0.00";
+  return (parseInt(digits, 10) / 100).toFixed(2);
+};
 const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
@@ -294,9 +306,13 @@ export default function ProductsPage() {
           <div><Label htmlFor="product-expiry">Validade</Label><Input id="product-expiry" type="date" value={form.expirationDate} onChange={(e) => setForm({ ...form, expirationDate: e.target.value })} className={`mt-1 ${field}`}/>{form.expirationDate && isPlausibleExpiry(form.expirationDate) && <p className={`mt-1 text-xs ${isPastDate(form.expirationDate, today) ? "text-rose-300" : "text-slate-400"}`}>{formatDateBR(form.expirationDate)} · {situationLabel(form.expirationDate, today, alertDays)}</p>}</div>
           <div><Label htmlFor="product-quantity">Quantidade</Label><Input id="product-quantity" type="number" inputMode="numeric" min="0" step="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className={`mt-1 ${field}`}/></div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><Label htmlFor="product-lot">Lote (opcional)</Label><Input id="product-lot" value={form.lot} maxLength={64} onChange={(e) => setForm({ ...form, lot: e.target.value })} placeholder="Ex.: L2345" className={`mt-1 ${field} uppercase`}/></div>
-          <div><Label htmlFor="product-price">Preço (R$)</Label><Input id="product-price" type="number" inputMode="decimal" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={`mt-1 ${field}`}/></div>
+        <div><Label htmlFor="product-lot">Lote (opcional)</Label><Input id="product-lot" value={form.lot} maxLength={64} onChange={(e) => setForm({ ...form, lot: e.target.value })} placeholder="Ex.: L2345" className={`mt-1 ${field} uppercase`}/></div>
+        <div className="min-w-0">
+          <Label htmlFor="product-price">Preço</Label>
+          <div className="mt-1 flex min-w-0 items-center rounded-md border border-white/15 bg-slate-950/60 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+            <span className="shrink-0 pl-3 text-base text-slate-300 sm:text-sm">R$</span>
+            <Input id="product-price" type="text" inputMode="decimal" autoComplete="off" placeholder="0,00" value={displayPrice(form.price)} onChange={(e) => setForm({ ...form, price: parsePriceDigits(e.target.value) })} className={`${field} mt-0 min-w-0 flex-1 border-0 bg-transparent text-right tabular-nums shadow-none focus-visible:border-transparent focus-visible:ring-0`} aria-label="Preço em reais"/>
+          </div>
         </div>
         <div><Label>Foto da etiqueta (opcional)</Label>
           <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -340,11 +356,10 @@ export default function ProductsPage() {
         {!products.isLoading && !products.isError && rows.length === 0 && <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-slate-300"><Barcode className="mx-auto mb-2 h-8 w-8 text-slate-500"/>Nenhum produto encontrado.</div>}
         <div className="space-y-3">{rows.map((p) => {
           const st = expiryStatus(p.expirationDate, today, alertDays); const expired = st === "expired"; const near = st === "near";
-          const days = daysUntil(p.expirationDate, today);
           const removedStore = Boolean(p.storeId && (p.storeActive === false || !p.storeName));
           return <div key={p.id} className="rounded-xl border border-white/10 bg-slate-950/40 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3"><label className={`flex min-w-0 items-start gap-2 ${p.canManage ? "cursor-pointer" : ""}`}>{p.canManage ? <input type="checkbox" className="mt-0.5 h-5 w-5" checked={selectedIds.includes(p.id)} onChange={() => setSelectedIds((old) => old.includes(p.id) ? old.filter((id) => id !== p.id) : [...old, p.id])} aria-label={`Selecionar ${p.description}`}/> : <span className="w-5"/>}<div className="min-w-0"><p className="break-words font-bold text-white">{p.description}</p><p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-400"><Barcode className="h-3 w-3"/>{p.productCode}{p.lot ? ` · Lote ${p.lot}` : ""}</p><p className="mt-0.5 text-xs text-slate-400">{p.clientName || "Sem marca/cliente"} · {removedStore ? <span className="text-amber-300">{storeLabel(p)}</span> : storeLabel(p)}{p.createdByName ? ` · por ${p.createdByName}` : ""}</p></div></label>
-              <Badge className={expired ? "bg-rose-500 text-white" : near ? "bg-amber-400 text-slate-950" : "bg-emerald-500/20 text-emerald-200"}>{expired ? <><AlertTriangle className="mr-1 h-3 w-3"/>Vencido há {-days} dia(s)</> : near ? <><AlertTriangle className="mr-1 h-3 w-3"/>{days === 0 ? "Vence hoje" : `Vence em ${days} dia(s)`}</> : "Em dia"}</Badge></div>
+              <Badge className={expired ? "bg-rose-500 text-white" : near ? "bg-amber-400 text-slate-950" : "bg-emerald-500/20 text-emerald-200"}>{(expired || near) && <AlertTriangle className="mr-1 h-3 w-3"/>}{situationLabel(p.expirationDate, today, alertDays)}</Badge></div>
             <div className="mt-3 grid grid-cols-3 gap-2 text-sm"><div><p className="text-xs text-slate-400">Quantidade</p><p className="font-semibold">{p.quantity}</p></div><div><p className="text-xs text-slate-400">Validade</p><p className="font-semibold">{formatDateBR(p.expirationDate)}</p></div><div><p className="text-xs text-slate-400">Preço</p><p className="font-semibold">{money(p.price)}</p></div></div>
             <div className="mt-3 flex flex-wrap justify-end gap-2">
               {p.photoKey && <Button variant="outline" onClick={() => void openPhoto(p)} className="h-11 border-white/15 text-slate-200 sm:h-9"><ImageIcon className="mr-1 h-3.5 w-3.5"/>Foto</Button>}

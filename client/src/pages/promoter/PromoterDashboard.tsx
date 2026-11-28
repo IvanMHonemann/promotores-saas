@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { daysUntil, todayInZone } from "@shared/expiry";
+import { situationLabel } from "@shared/products";
 import { AlertTriangle, Camera, ClipboardList, Clock3, FileSignature, Loader2, MapPin, PackagePlus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -279,15 +280,17 @@ export default function PromoterDashboard() {
           <div className="mt-3 space-y-2">
             {(alerts.data || []).slice(0, 5).map((item: any) => {
               // Validade é data de calendário: compara com "hoje" no fuso de Brasília (sem erro de fuso/horário).
-              const days = item.expirationDate ? daysUntil(String(item.expirationDate).slice(0, 10), todayInZone()) : null;
+              const iso = item.expirationDate ? String(item.expirationDate).slice(0, 10) : "";
+              const days = iso ? daysUntil(iso, todayInZone()) : null;
+              const expired = days != null && days < 0;
               return (
-                <div key={item.id} className="flex items-center justify-between rounded-xl border border-amber-300/20 bg-slate-950/60 px-3 py-2.5">
-                  <div>
+                <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-amber-300/20 bg-slate-950/60 px-3 py-2.5">
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold text-white">{item.description || item.productCode || "Produto"}</p>
                     <p className="text-xs text-slate-400">{item.productCode || ""}</p>
                   </div>
-                  <span className="rounded-lg bg-amber-400/20 px-2 py-1 text-xs font-bold text-amber-200">
-                    {days == null ? "—" : days < 0 ? "Vencido" : days === 0 ? "Hoje" : `${days}d`}
+                  <span className={`shrink-0 rounded-lg px-2 py-1 text-xs font-bold ${expired ? "bg-rose-500/20 text-rose-200" : "bg-amber-400/20 text-amber-200"}`}>
+                    {iso ? situationLabel(iso, todayInZone()) : "—"}
                   </span>
                 </div>
               );

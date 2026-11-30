@@ -14,7 +14,10 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { timeZo
 
 /** Espelho do mês para o funcionário conferir e confirmar (ou contestar) eletronicamente. */
 export default function MyMirrorPage() {
-  const [month, setMonth] = useState(currentMonthSP(-1));
+  const [month, setMonth] = useState(() => {
+    const raw = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mes") : null;
+    return raw && /^\d{4}-\d{2}$/.test(raw) ? raw : currentMonthSP(-1);
+  });
   const [comment, setComment] = useState("");
   const [read, setRead] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -114,6 +117,29 @@ export default function MyMirrorPage() {
                 </CardContent>
               </Card>
             )}
+            {!acc && (
+              <>
+                <div className="rounded-lg border border-rose-400/50 bg-rose-950/40 p-3 text-sm text-rose-100">
+                  <b>Obrigatório:</b> você deve confirmar ou contestar este espelho de ponto. Sem essa etapa o mês não fica regularizado.
+                </div>
+                <Card className="border-white/10 bg-slate-900/70 text-white">
+                  <CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileSignature className="h-4 w-4 text-teal-300" />Confirmar ou contestar (obrigatório)</CardTitle></CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <p className="text-slate-300">
+                      Ao confirmar, guardamos a data e hora, o endereço da conexão, o aparelho usado e um código que identifica exatamente
+                      esta versão do espelho. Se algo estiver errado, conteste e explique — e peça a correção em “Cartão ponto”.
+                    </p>
+                    <label className="flex items-start gap-2"><input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} className="mt-1" />Li todas as marcações deste mês.</label>
+                    <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} placeholder="Comentário (obrigatório para contestar)" className="h-20 w-full rounded-md border border-white/20 bg-slate-800 p-2" />
+                    <div className="flex flex-wrap gap-2">
+                      <Button disabled={!read || accept.isPending} onClick={() => void decide("accepted")}>Confirmo que está correto</Button>
+                      <Button variant="outline" disabled={!read || accept.isPending || comment.trim().length < 5} onClick={() => void decide("contested")}>Contestar</Button>
+                    </div>
+                    <p className="break-all font-mono text-[10px] text-slate-500">Código do documento: {data.documentHash}</p>
+                  </CardContent>
+                </Card>
+              </>
+            )}
             <Card className="border-white/10 bg-slate-900/70 text-white">
               <CardHeader><CardTitle className="text-base">{data.employer.name || "Empresa"} · {data.worker.name}</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
@@ -170,27 +196,6 @@ export default function MyMirrorPage() {
                   </table>
                 </div>
                 <p className="text-xs text-slate-400">* Horário ajustado por correção aprovada. A = saída automática. Passe o dedo/mouse para ver o horário original — ele nunca é apagado.</p>
-              </CardContent>
-            </Card>
-            {!acc && (
-              <div className="rounded-lg border border-rose-400/50 bg-rose-950/40 p-3 text-sm text-rose-100">
-                <b>Obrigatório:</b> você deve confirmar ou contestar este espelho de ponto. Sem essa etapa o mês não fica regularizado.
-              </div>
-            )}
-            <Card className="border-white/10 bg-slate-900/70 text-white">
-              <CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileSignature className="h-4 w-4 text-teal-300" />Confirmar ou contestar (obrigatório)</CardTitle></CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <p className="text-slate-300">
-                  Ao confirmar, guardamos a data e hora, o endereço da conexão, o aparelho usado e um código que identifica exatamente
-                  esta versão do espelho. Se algo estiver errado, conteste e explique — e peça a correção em “Cartão ponto”.
-                </p>
-                <label className="flex items-start gap-2"><input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} className="mt-1" />Li todas as marcações do mês acima.</label>
-                <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} placeholder="Comentário (obrigatório para contestar)" className="h-20 w-full rounded-md border border-white/20 bg-slate-800 p-2" />
-                <div className="flex flex-wrap gap-2">
-                  <Button disabled={!read || accept.isPending} onClick={() => void decide("accepted")}>Confirmo que está correto</Button>
-                  <Button variant="outline" disabled={!read || accept.isPending || comment.trim().length < 5} onClick={() => void decide("contested")}>Contestar</Button>
-                </div>
-                <p className="break-all font-mono text-[10px] text-slate-500">Código do documento: {data.documentHash}</p>
               </CardContent>
             </Card>
           </>

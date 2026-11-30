@@ -13,14 +13,21 @@ export function downloadBase64(base64: string, fileName: string, mimeType = "app
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Mês atual AAAA-MM no fuso de São Paulo. */
-export function currentMonthSP(offset = 0) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).formatToParts(new Date());
+/** Mês AAAA-MM no fuso de São Paulo (offset 0 = mês atual, -1 = mês civil anterior já fechado). */
+export function currentMonthSP(offset = 0, now: Date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).formatToParts(now);
   let y = Number(parts.find((p) => p.type === "year")?.value);
   let m = Number(parts.find((p) => p.type === "month")?.value) + offset;
   while (m < 1) { m += 12; y -= 1; }
   while (m > 12) { m -= 12; y += 1; }
   return `${y}-${String(m).padStart(2, "0")}`;
+}
+
+/** Rótulo "novembro de 2026" a partir de AAAA-MM, sem depender do fuso do aparelho. */
+export function monthLabelPT(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export const fmtDateTimeSP = (v: string | Date | null | undefined) =>

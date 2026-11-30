@@ -18,6 +18,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { getCurrentPosition } from "./geolocation";
 import { PunchPanel, localDayKey } from "@/components/PunchPanel";
 import PromoterGuide from "@/components/PromoterGuide";
+import { currentMonthSP, monthLabelPT } from "@/lib/downloadBase64";
 import { canManageFieldVisits } from "@/lib/visitAccess";
 
 const visitStatus: Record<string, string> = {
@@ -34,22 +35,14 @@ function formatVisitClock(iso: string | Date | null | undefined) {
 }
 
 
+/** Aviso só para o mês civil anterior (já fechado) no fuso de Brasília — nunca o mês que ainda está em andamento. */
 function MonthlyMirrorNotice() {
-  const now = new Date();
-  const day = now.getDate();
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const nearEnd = day >= lastDay - 2;
-  const earlyMonth = day <= 5;
-  if (!nearEnd && !earlyMonth) return null;
-
-  const target = new Date(now.getFullYear(), now.getMonth() - (earlyMonth ? 1 : 0), 1);
-  const month = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}`;
-  const monthLabel = target.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-
-  const q = trpc.pontoLegal.myMirror.useQuery({ month }, { staleTime: 60_000 });
-  const alreadyDecided = q.data?.acceptance?.stillValid === true;
-
-  if (alreadyDecided) return null;
+  const month = currentMonthSP(-1);
+  const q = trpc.pontoLegal.myMirror.useQuery({ month }, { staleTime: 20_000, refetchOnWindowFocus: true });
+  // Só mostra depois de saber o estado: evita aviso falso enquanto carrega e some ao voltar da assinatura.
+  if (!q.data) return null;
+  if (q.data.acceptance?.stillValid === true) return null;
+  const monthLabel = monthLabelPT(month);
 
   return (
     <div className="rounded-2xl border border-rose-400/60 bg-rose-950/50 p-4 text-sm text-rose-50">
@@ -60,7 +53,7 @@ function MonthlyMirrorNotice() {
       <p className="mb-3">
         O mês de <b>{monthLabel}</b> precisa ser conferido. Você deve <b>confirmar</b> ou <b>contestar</b> o espelho de ponto. Essa etapa é obrigatória.
       </p>
-      <a href="/meu-espelho" className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500">
+      <a href={`/meu-espelho?mes=${month}`} className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500">
         Conferir e assinar agora
       </a>
     </div>

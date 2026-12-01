@@ -12,6 +12,7 @@ import { runScheduledMaintenance, runMissingPunchAlerts, runPhotoMaintenance } f
 import { notifyOwner } from "./_core/notification";
 import { MAX_BODY_SIZE, isPayloadTooLargeError, payloadTooLargeBody } from "../shared/uploadLimits";
 import { initServerSentry, sentryErrorHandler } from "./sentry";
+import { invalidUrlErrorHandler, rejectInvalidUrlEncoding } from "./invalidUrl";
 import { formatArchiveSummary, formatBackupJobSummary, formatMaintenanceSummary, recordScheduledJob } from "./recordScheduledJob";
 import { ensureCompanyRegistryColumns } from "./companyRegistry";
 
@@ -39,6 +40,7 @@ export async function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use(rejectInvalidUrlEncoding());
   app.use(securityHeaders);
   app.use(compression());
   app.use(express.json({ limit: MAX_BODY_SIZE }));
@@ -185,6 +187,7 @@ export async function createApp() {
     }));
     app.use("*", (_req, res) => res.sendFile(path.resolve(distPath, "index.html")));
   }
+  app.use(invalidUrlErrorHandler());
   app.use(sentryErrorHandler());
   return app;
 }

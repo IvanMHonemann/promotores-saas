@@ -4,6 +4,7 @@
  */
 import * as Sentry from "@sentry/node";
 import type { ErrorRequestHandler } from "express";
+import { isUrlParamDecodeError, isUrlParamDecodeSentryEvent } from "./invalidUrl";
 
 const SENSITIVE_KEYS = /^(password|senha|token|secret|authorization|cookie|credit.?card|cpf|cnpj|ssn)$/i;
 
@@ -42,7 +43,10 @@ export function initServerSentry(env: NodeJS.ProcessEnv = process.env): boolean 
       tracesSampleRate: Number(env.SENTRY_TRACES_SAMPLE_RATE || 0.05),
       // No SDK v11 o antigo "sendDefaultPii: false" foi substituído por dataCollection.
       dataCollection: { userInfo: false, cookies: false },
+      // URIError de parâmetro de URL inválido (ex.: /%c0 de scanner) — não é erro da aplicação.
+      ignoreErrors: ["Failed to decode param"],
       beforeSend(event) {
+        if (isUrlParamDecodeSentryEvent(event)) return null;
         if (event.request) {
           if (event.request.headers) {
             event.request.headers = scrubObject(event.request.headers) as Record<string, string>;
@@ -81,6 +85,7 @@ export function sentryErrorHandler(): ErrorRequestHandler {
     return (err, _req, _res, next) => next(err);
   }
   return (err, _req, _res, next) => {
+    if (isUrlParamDecodeError(err)) return next(err);
     Sentry.captureException(err);
     next(err);
   };

@@ -15,6 +15,7 @@ import { isScheduleRequestAuthorized } from "../scheduleAuth";
 import crypto from "node:crypto";
 import { MAX_BODY_SIZE, isPayloadTooLargeError, payloadTooLargeBody } from "../../shared/uploadLimits";
 import { initServerSentry, sentryErrorHandler } from "../sentry";
+import { invalidUrlErrorHandler, rejectInvalidUrlEncoding } from "../invalidUrl";
 import { formatBackupJobSummary, formatMaintenanceSummary, recordScheduledJob } from "../recordScheduledJob";
 
 initServerSentry();
@@ -72,6 +73,7 @@ export async function createApp(): Promise<Express> {
   app.disable("x-powered-by");
   // Required behind reverse proxies so req.protocol and secure cookies work on HTTPS.
   app.set("trust proxy", 1);
+  app.use(rejectInvalidUrlEncoding());
   app.use(securityHeaders);
   // Gzip/deflate para HTML, JS/CSS e respostas JSON (reduz ~70% do tráfego).
   app.use(compression());
@@ -188,6 +190,7 @@ app.all("/api/scheduled/database-maintenance", async (req, res) => {
     res.status(404).json({ error: "Not found" });
   });
 
+  app.use(invalidUrlErrorHandler());
   app.use(sentryErrorHandler());
   return app;
 }

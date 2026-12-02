@@ -17,6 +17,11 @@ import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmDialog";
 import GeneratePixDialog from "@/components/platform/GeneratePixDialog";
 import { confirmMatchesCompany, purgeLegalWarning } from "@shared/companyPurge";
+import {
+  type CompanyListFilter,
+  matchesCompanyListFilter,
+  parseCompanyListFilter,
+} from "@shared/platformCompanyFilters";
 
 const STATUS_LABEL: Record<string, string> = { trial: "Teste", test: "Teste", active: "Ativa", pending: "Pagamento pendente", overdue: "Em atraso", suspended: "Suspensa", canceled: "Cancelada", expired: "Expirada" };
 const sel = "mt-1 h-10 w-full rounded-md border border-white/15 bg-slate-950/60 px-3 text-sm text-white";
@@ -50,12 +55,19 @@ export default function PlatformCompaniesPage() {
   const utils = trpc.useUtils();
   const list = useCompanies();
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<CompanyListFilter>(() =>
+    typeof window === "undefined" ? "todas" : parseCompanyListFilter(new URLSearchParams(window.location.search).get("filtro")),
+  );
   const [showArchived, setShowArchived] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [pixFor, setPixFor] = useState<{ id: number; name: string } | null>(null);
   const [lastBackup, setLastBackup] = useState<{ name: string; url: string; fileName: string } | null>(null);
-  const rows = useMemo(() => (list.data || []).filter((c) => (showArchived ? true : !c.archivedAt) && c.name.toLowerCase().includes(q.trim().toLowerCase())), [list.data, q, showArchived]);
+  const rows = useMemo(() => (list.data || []).filter((c) => {
+    if (!c.name.toLowerCase().includes(q.trim().toLowerCase())) return false;
+    if (filter !== "todas") return matchesCompanyListFilter(c, filter);
+    return showArchived ? true : !c.archivedAt;
+  }), [list.data, q, showArchived, filter]);
   const selected = (list.data || []).find((c) => c.id === selectedId) ?? null;
   const refresh = () => { void utils.platformCompanies.overview.invalidate(); void utils.platformCompanies.payments.invalidate(); void utils.platformPayments.list.invalidate(); void utils.platform.companies.list.invalidate(); };
 
@@ -74,10 +86,18 @@ export default function PlatformCompaniesPage() {
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [list.data]);
 
+  const applyFilter = (value: CompanyListFilter) => {
+    setFilter(value);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("filtro", value);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  };
+
   return <DashboardLayout title="Empresas" description="Crie empresas e gerencie módulos, validade, bloqueio e exclusão." refreshing={list.isFetching} onRefresh={refresh}>
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <Card className="border-white/10 bg-slate-900/70 text-white"><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-teal-300" />Empresas ({rows.length})</CardTitle><Button size="sm" className="bg-teal-300 text-slate-950 hover:bg-teal-200" onClick={() => { setCreating(true); setSelectedId(null); }}><Plus className="h-4 w-4" /> Nova empresa</Button></CardHeader><CardContent className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3"><Input aria-label="Buscar empresa" placeholder="Buscar por nome" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs border-white/15 bg-slate-950/60 text-white" /><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />Mostrar excluídas</label></div>
+        <div className="flex flex-wrap items-center gap-3"><Input aria-label="Buscar empresa" placeholder="Buscar por nome" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs border-white/15 bg-slate-950/60 text-white" /><select aria-label="Filtrar empresas" value={filter} onChange={(e) => applyFilter(e.target.value as CompanyListFilter)} className="h-10 rounded-md border border-white/15 bg-slate-950/60 px-3 text-sm text-white"><option value="todas">Todas as cadastradas</option><option value="ativas">Ativas</option><option value="atencao">Precisam de atenção</option></select>{filter === "todas" && <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />Mostrar excluídas</label>}</div>
         {list.isLoading && <p className="flex items-center gap-2 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin" />Carregando...</p>}
         {list.isError && <p role="alert" className="text-sm text-rose-200">{list.error.message}</p>}
         <div className="space-y-2">{rows.map((c) => { const st = stateOf(c); return <button key={c.id} type="button" onClick={() => { setSelectedId(c.id); setCreating(false); if (window.innerWidth < 1280) window.setTimeout(() => document.getElementById("empresa-selecionada")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} className={`w-full rounded-xl border p-3 text-left transition ${selectedId === c.id ? "border-teal-300/60 bg-teal-300/10" : "border-white/10 bg-slate-950/40 hover:border-white/25"}`}>

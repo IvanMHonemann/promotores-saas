@@ -10,6 +10,7 @@ import TimeTrackingDemo from "./TimeTrackingDemo";
 import { AIChatBox, type Message, type PendingAttachment } from "@/components/AIChatBox";
 import { confirmAction } from "@/components/ConfirmDialog";
 import LiveErrorsPanel from "./LiveErrorsPanel";
+import { ACTIVE_USERS_HREF, COMPANY_FILTER_HREFS, companyNeedsAttention, isActiveCompany, isLiveCompany } from "@shared/platformCompanyFilters";
 
 export type Section = "overview" | "companies" | "time" | "ai-support" | "code-scanner";
 const SECTION_PATH: Record<Section, string> = { overview: "/", companies: "/admin/empresas", time: "/plataforma/ponto", "ai-support": "/plataforma/ia", "code-scanner": "/plataforma/scanner" };
@@ -17,10 +18,10 @@ const SECTION_PATH: Record<Section, string> = { overview: "/", companies: "/admi
 export default function PlatformDashboard({ section = "overview" }: { section?: Section }) {
   const [gpsStatus, setGpsStatus] = useState<"checking" | "granted" | "denied" | "unavailable">("checking");
   const companies = trpc.platformCompanies.overview.useQuery(undefined, { enabled: section === "overview", staleTime: 30000 });
-  const live = (companies.data || []).filter((company) => !company.archivedAt);
+  const live = (companies.data || []).filter((company) => isLiveCompany(company));
   const total = live.length;
-  const active = live.filter((company) => company.active).length;
-  const attention = live.filter((company) => !company.active || ["overdue", "pending", "suspended", "expired"].includes(company.subscriptionStatus ?? "") || (company.expiresAt && new Date(company.expiresAt).getTime() < Date.now())).length;
+  const active = live.filter((company) => isActiveCompany(company)).length;
+  const attention = live.filter((company) => companyNeedsAttention(company)).length;
   const activeUsers = live.reduce((sum, company) => sum + Number(company.activeUsers || 0), 0);
   const selectSection = (value: Section) => { window.location.href = SECTION_PATH[value]; };
   const title = section === "time" ? "Ponto eletrônico" : section === "companies" ? "Empresas" : section === "ai-support" ? "Suporte com IA" : section === "code-scanner" ? "Erros ao vivo" : "Visão geral";
@@ -113,7 +114,12 @@ function PersistentAIChat() {
 }
 
 function Overview({ total, active, attention, activeUsers, onNavigate, gpsStatus, requestGps }: { total: number; active: number; attention: number; activeUsers: number; onNavigate: (section: Section) => void; gpsStatus: "checking" | "granted" | "denied" | "unavailable"; requestGps: () => void }) {
-  const stats = [{ label: "Empresas cadastradas", value: total, detail: "Ambientes na plataforma", icon: Building2, color: "text-sky-300", bg: "bg-sky-300/10" }, { label: "Empresas ativas", value: active, detail: "Operação em andamento", icon: Activity, color: "text-teal-300", bg: "bg-teal-300/10" }, { label: "Precisam de atenção", value: attention, detail: "Vencidas, em atraso ou bloqueadas", icon: ShieldAlert, color: attention ? "text-amber-300" : "text-violet-300", bg: attention ? "bg-amber-300/10" : "bg-violet-300/10" }, { label: "Usuários ativos", value: activeUsers, detail: "Em todas as empresas", icon: UsersRound, color: "text-violet-300", bg: "bg-violet-300/10" }];
+  const stats = [
+    { label: "Empresas cadastradas", value: total, detail: "Ambientes na plataforma", icon: Building2, color: "text-sky-300", bg: "bg-sky-300/10", href: COMPANY_FILTER_HREFS.todas },
+    { label: "Empresas ativas", value: active, detail: "Operação em andamento", icon: Activity, color: "text-teal-300", bg: "bg-teal-300/10", href: COMPANY_FILTER_HREFS.ativas },
+    { label: "Precisam de atenção", value: attention, detail: "Vencidas, em atraso ou bloqueadas", icon: ShieldAlert, color: attention ? "text-amber-300" : "text-violet-300", bg: attention ? "bg-amber-300/10" : "bg-violet-300/10", href: COMPANY_FILTER_HREFS.atencao },
+    { label: "Usuários ativos", value: activeUsers, detail: "Em todas as empresas", icon: UsersRound, color: "text-violet-300", bg: "bg-violet-300/10", href: ACTIVE_USERS_HREF },
+  ];
   return (
     <div className="space-y-6">
       <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/30 p-5 sm:p-7">
@@ -127,16 +133,20 @@ function Overview({ total, active, attention, activeUsers, onNavigate, gpsStatus
         </div>
       </div>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl lg:grid-cols-4 border border-white/10 bg-white/10 shadow-xl shadow-slate-950/20">
-        {stats.map(({ label, value, detail, icon: Icon, color, bg }, index) => (
-          <Card key={label} className={`rounded-none border-0 bg-[#0b1021] shadow-none ${stats.length % 2 === 1 && index === stats.length - 1 ? "col-span-2" : ""}`}>
-            <CardContent className="flex min-h-[142px] items-start justify-between gap-3 p-4 sm:min-h-[160px] sm:p-6">
+        {stats.map(({ label, value, detail, icon: Icon, color, bg, href }, index) => (
+          <Card key={label} className={`rounded-none border-0 bg-[#0b1021] p-0 shadow-none ${stats.length % 2 === 1 && index === stats.length - 1 ? "col-span-2" : ""}`}>
+            <a
+              href={href}
+              aria-label={`${label}: ${value}. ${detail}`}
+              className="flex min-h-[142px] items-start justify-between gap-3 p-4 text-left transition hover:bg-white/[.06] active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-300 sm:min-h-[160px] sm:p-6"
+            >
               <div className="flex min-w-0 flex-col self-stretch">
                 <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-300 sm:text-xs sm:tracking-[.14em]">{label}</p>
                 <p className={`mt-2 text-4xl font-black leading-none ${color}`}>{value}</p>
                 <p className="mt-auto pt-2 text-xs text-slate-300 sm:text-sm">{detail} <span aria-hidden="true">→</span></p>
               </div>
               <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${bg} ${color} sm:h-10 sm:w-10`}><Icon className="h-4 w-4 sm:h-5 sm:w-5" /></div>
-            </CardContent>
+            </a>
           </Card>
         ))}
       </div>

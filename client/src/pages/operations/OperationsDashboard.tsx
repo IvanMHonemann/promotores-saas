@@ -190,7 +190,7 @@ function Overview({ hasProducts = false, isSupervisor = false, setupSteps = [], 
 
       {accessLoading && <div role="status" className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[.04] p-4 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin" /> Carregando módulos da empresa...</div>}
       {hasFieldOperations && <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4">
-        {hasTimeTracking && <Metric label="Em atendimento" value={activePromoters} icon={Users} tone="text-emerald-300" hint="Com ponto aberto" href={isCompanyAdmin && hasVisitCheckIn ? "/check-in-out" : undefined} />}
+        {hasTimeTracking && <Metric label="Em atendimento" value={activePromoters} icon={Users} tone="text-emerald-300" hint="Com ponto aberto" href={isCompanyAdmin ? (hasVisitCheckIn ? "/check-in-out" : "#presenca") : undefined} />}
         <Metric label="Visitas hoje" value={metrics.total} icon={ClipboardList} tone="text-teal-300" hint="Planejadas" href={hasVisitCheckIn ? "#visitas" : "#roteiros"} />
         <Metric label="Lojas" value={metrics.storeCount} icon={MapPin} tone="text-sky-300" hint="Cadastradas" href="/lojas" />
         {hasProducts && <Metric label="Validades" value={metrics.expiring} icon={AlertTriangle} tone="text-amber-300" hint="Vencidos e a vencer" href="/produtos" />}
@@ -257,12 +257,12 @@ function Overview({ hasProducts = false, isSupervisor = false, setupSteps = [], 
 function Metric({ label, value, icon: Icon, tone, hint, href, className = "" }: { label: string; value: number; icon: LucideIcon; tone: string; hint: string; href?: string; className?: string }) {
   const Tag = href ? "a" : "div";
   return (
-    <Tag href={href} className={`block min-h-[96px] bg-[#0b1021] p-3 transition hover:bg-white/[.06] active:bg-white/10 sm:min-h-[108px] sm:p-4 ${className}`}>
+    <Tag href={href} aria-label={href ? `${label}: ${value}. ${hint}` : undefined} className={`block min-h-[96px] bg-[#0b1021] p-3 ${href ? "transition hover:bg-white/[.06] active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-300" : ""} sm:min-h-[108px] sm:p-4 ${className}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-300">{label}</p>
           <p className={`mt-1 text-3xl font-black leading-none ${tone}`}>{value}</p>
-          <p className="mt-2 text-xs text-slate-400">{hint} <span aria-hidden="true">→</span></p>
+          <p className="mt-2 text-xs text-slate-400">{hint}{href ? <> <span aria-hidden="true">→</span></> : null}</p>
         </div>
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[.04]">
           <Icon className={`h-4 w-4 ${tone}`} />
@@ -275,7 +275,7 @@ function Metric({ label, value, icon: Icon, tone, hint, href, className = "" }: 
 function PresenceCard({ entries, loading, failed, timeZone }: { entries: CompanyPresenceEntry[]; loading: boolean; failed: boolean; timeZone: string }) {
   const formatTime = (value: Date) => new Date(value).toLocaleTimeString("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit" });
   return (
-    <Card>
+    <Card id="presenca" className="scroll-mt-4">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-white"><Users className="h-5 w-5 text-teal-300" /> Promotores com entrada hoje</CardTitle>
@@ -395,7 +395,18 @@ function CorrectionCard({ corrections = [], reviewNotes, setReviewNotes, approve
   );
 }
 
+function visitStatusFilter(raw: string | null | undefined): "todas" | "concluidas" | "andamento" {
+  if (raw === "concluidas" || raw === "andamento") return raw;
+  return "todas";
+}
+
 function VisitsModule({ visits = [], metrics, loading, failed }: any) {
+  const statusFilter = typeof window === "undefined" ? "todas" : visitStatusFilter(new URLSearchParams(window.location.search).get("visita"));
+  const visible = visits.filter(({ visit }: any) => {
+    if (statusFilter === "concluidas") return visit.status === "completed";
+    if (statusFilter === "andamento") return visit.status === "in_progress";
+    return true;
+  });
   return (
     <div className="space-y-6">
       <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 to-teal-950/30 p-5 sm:p-7">
@@ -403,17 +414,17 @@ function VisitsModule({ visits = [], metrics, loading, failed }: any) {
         <p className="mt-2 text-sm text-slate-300">Veja o andamento das visitas planejadas para hoje.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Metric label="Total" value={metrics.total} icon={ClipboardList} tone="text-teal-300" hint="Planejadas para hoje" />
-        <Metric label="Concluídas" value={metrics.completed} icon={CheckCircle2} tone="text-emerald-300" hint="Finalizadas" />
-        <Metric label="Em andamento" value={metrics.inProgress} icon={Clock3} tone="text-amber-300" hint="Em execução" />
+        <Metric label="Total" value={metrics.total} icon={ClipboardList} tone="text-teal-300" hint="Planejadas para hoje" href="?visita=todas#visitas" />
+        <Metric label="Concluídas" value={metrics.completed} icon={CheckCircle2} tone="text-emerald-300" hint="Finalizadas" href="?visita=concluidas#visitas" />
+        <Metric label="Em andamento" value={metrics.inProgress} icon={Clock3} tone="text-amber-300" hint="Em execução" href="?visita=andamento#visitas" />
       </div>
       <Card>
-        <CardHeader><CardTitle className="text-white">Visitas de hoje</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-white">Visitas de hoje{statusFilter === "concluidas" ? " · concluídas" : statusFilter === "andamento" ? " · em andamento" : ""}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           {loading && <p className="text-sm text-slate-300">Carregando visitas...</p>}
           {failed && <p role="alert" className="text-sm text-rose-200">Não foi possível carregar as visitas. Atualize o painel e tente novamente.</p>}
-          {!loading && !failed && !visits.length && <p className="text-sm text-slate-300">Nenhuma visita encontrada.</p>}
-          {visits.map(({ visit, store }: any) => (
+          {!loading && !failed && !visible.length && <p className="text-sm text-slate-300">Nenhuma visita encontrada.</p>}
+          {visible.map(({ visit, store }: any) => (
             <div key={visit.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/40 p-4">
               <div><p className="font-bold text-slate-100">{store.name}</p><p className="text-sm text-slate-300">{store.city} · Promotor #{visit.promoterId}</p></div>
               <Badge variant="outline">{visit.status === "in_progress" ? "Em andamento" : visit.status === "completed" ? "Concluída" : "Pendente"}</Badge>

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { type UserListFilter, isLiveCompany, parseUserListFilter } from "@shared/platformCompanyFilters";
 
 const ROLE_LABEL: Record<string, string> = { company_admin: "Administrador", supervisor: "Supervisor", promoter: "Promotor" };
 const inp = "mt-1 border-white/15 bg-slate-950/60 text-white";
@@ -33,23 +34,41 @@ export default function PlatformUsersPage() {
   const [q, setQ] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [role, setRole] = useState("");
+  const [statusFilter, setStatusFilter] = useState<UserListFilter>(() =>
+    typeof window === "undefined" ? "todos" : parseUserListFilter(new URLSearchParams(window.location.search).get("filtro")),
+  );
   const [creating, setCreating] = useState(false);
   const [resettingId, setResettingId] = useState<number | null>(null);
   const [resetValue, setResetPassword] = useState("");
   const companyName = useMemo(() => new Map((companies.data || []).map((c) => [c.id, c.name])), [companies.data]);
+  const liveCompanyIds = useMemo(
+    () => new Set((companies.data || []).filter((c) => isLiveCompany(c)).map((c) => c.id)),
+    [companies.data],
+  );
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (users.data || []).filter((u) =>
       (!companyId || u.companyId === Number(companyId)) &&
       (!role || u.role === role) &&
+      (statusFilter !== "ativos" || (u.active && liveCompanyIds.has(u.companyId))) &&
       (!term || `${u.userName} ${u.email}`.toLowerCase().includes(term)));
-  }, [users.data, q, companyId, role]);
+  }, [users.data, q, companyId, role, statusFilter, liveCompanyIds]);
+
+  const applyStatusFilter = (value: UserListFilter) => {
+    setStatusFilter(value);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (value === "todos") url.searchParams.delete("filtro");
+    else url.searchParams.set("filtro", value);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  };
 
   return <DashboardLayout title="Usuários" description="Crie usuários e gerencie os acessos de todas as empresas." refreshing={users.isFetching} onRefresh={() => void users.refetch()}>
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <Card className="border-white/10 bg-slate-900/70 text-white"><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><CardTitle className="flex items-center gap-2"><UsersRound className="h-5 w-5 text-teal-300" />Usuários ({rows.length})</CardTitle><Button size="sm" className="bg-teal-300 text-slate-950 hover:bg-teal-200" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Novo usuário</Button></CardHeader><CardContent className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <Input aria-label="Buscar usuário" placeholder="Buscar por nome ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} className="border-white/15 bg-slate-950/60 text-white" />
+        <select aria-label="Situação" value={statusFilter} onChange={(e) => applyStatusFilter(e.target.value as UserListFilter)} className="h-10 w-full rounded-md border border-white/15 bg-slate-950/60 px-3 text-sm"><option value="todos">Todos os usuários</option><option value="ativos">Usuários ativos</option></select>
         <select aria-label="Empresa" value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="h-10 w-full rounded-md border border-white/15 bg-slate-950/60 px-3 text-sm"><option value="">Todas as empresas</option>{(companies.data || []).filter((c) => !c.archivedAt).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Perfil" value={role} onChange={(e) => setRole(e.target.value)} className="h-10 w-full rounded-md border border-white/15 bg-slate-950/60 px-3 text-sm"><option value="">Todos os perfis</option>{Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </div>
